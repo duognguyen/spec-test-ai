@@ -11,11 +11,7 @@ from app.services.srs_parser import extract_text_from_file
 router = APIRouter(prefix="api/project/{project_id}/srs", tags=["SRS_Document"])
 
 @router.post("", response_model=SRSDocumentResponse)
-async def upload_srs(
-    project_id: int,
-    file: UploadFile=File(...),
-    db: Session = Depends(get_db),
-):
+async def upload_srs(project_id: int,file: UploadFile=File(...),db: Session = Depends(get_db),):
     project = db.query(Project).filter(project_id=project_id).first()
     if not project:
         raise HTTPException(status_code=400, detail="Khong tim thay du an")
