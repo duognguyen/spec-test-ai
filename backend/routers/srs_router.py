@@ -34,3 +34,12 @@ async def upload_srs(
     db.commit()
     db.refresh(srs)
     return srs
+
+@router.get("", response_model=List[SRSDocumentResponse])
+def list_srs(project_id: int, db: Session= Depends(get_db)):
+    return(
+        db.query(SRSDocument)
+        .filter(SRSDocument, project_id=project_id)
+        .order_by(SRSDocument.id.desc())
+        .all()
+    )
