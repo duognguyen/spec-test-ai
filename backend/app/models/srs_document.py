@@ -1,0 +1,15 @@
+from datetime import datetime
+from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey
+from sqlalchemy.orm import relationship
+from app.database import Base
+
+class SRSDocument(Base):
+    __tablename__ = "srs_documents"
+
+    id = Column(Integer, primary_key=True)
+    project_id = Column(Integer, ForeignKey("projects.id"), nullable=False)
+    filename =Column(String(255), nullable=False)
+    raw_text= Column(Text, nullable=False)
+    upload_at=Column(DateTime, datetime.utcnow)
+
+    project= relationship("Project", back_populates="srs_documents")
