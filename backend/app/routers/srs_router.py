@@ -8,11 +8,11 @@ from app.models.srs_document import SRSDocument
 from app.schemas.srs_document import SRSDocumentResponse
 from app.services.srs_parser import extract_text_from_file
 
-router = APIRouter(prefix="api/project/{project_id}/srs", tags=["SRS_Document"])
+router = APIRouter(prefix="/api/project/{project_id}/srs", tags=["SRS_Document"])
 
 @router.post("", response_model=SRSDocumentResponse)
 async def upload_srs(project_id: int,file: UploadFile=File(...),db: Session = Depends(get_db),):
-    project = db.query(Project).filter(project_id=project_id).first()
+    project = db.query(Project).filter(Project.id==project_id).first()
     if not project:
         raise HTTPException(status_code=400, detail="Khong tim thay du an")
     content = await file.read()
@@ -35,7 +35,7 @@ async def upload_srs(project_id: int,file: UploadFile=File(...),db: Session = De
 def list_srs(project_id: int, db: Session= Depends(get_db)):
     return(
         db.query(SRSDocument)
-        .filter(SRSDocument, project_id=project_id)
+        .filter(SRSDocument.project_id==project_id)
         .order_by(SRSDocument.id.desc())
         .all()
     )

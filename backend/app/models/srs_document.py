@@ -10,6 +10,6 @@ class SRSDocument(Base):
     project_id = Column(Integer, ForeignKey("projects.id"), nullable=False)
     filename =Column(String(255), nullable=False)
     raw_text= Column(Text, nullable=False)
-    upload_at=Column(DateTime, datetime.utcnow)
+    upload_at=Column(DateTime, default=datetime.utcnow)
 
     project= relationship("Project", back_populates="srs_documents")
