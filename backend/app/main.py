@@ -3,7 +3,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 from app.database import init_pgvector, get_db, engine, Base
 from app import models
-from app.routers import project_router, srs_router
+from app.routers import project_router, srs_router, test_case_router
 
 
 app = FastAPI(title="AI-Driven QA & Test Management API")
@@ -29,3 +29,4 @@ def health_check(db: Session = Depends(get_db)):
 
 app.include_router(project_router.router)
 app.include_router(srs_router.router)
+app.include_router(test_case_router.router)
