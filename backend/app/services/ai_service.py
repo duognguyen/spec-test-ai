@@ -49,7 +49,8 @@ Yêu cầu bắt buộc:
         )
         if response.parsed:
             return response.parsed
-        return GeneratedTestcaseList.model_validate_json(response.txt)
+        return GeneratedTestcaseList.model_validate_json(response.text)
+    
     except Exception as e:
         raise HTTPException(status_code=502, detail=f"lỗi khi gọi Gemini API: {str(e)}")
     
