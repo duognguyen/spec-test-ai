@@ -28,13 +28,17 @@ def generate_test_case(
         max_cases=payload.max_cases,
     )
 
-    existing_count = db.query(TestCase).filter(TestCase.project_id == srs.project_id).count();
+    existing_count = db.query(TestCase.code).filter(TestCase.project_id == srs.project_id).all();
+    max_num = max(
+    (int(code.split("-")[1]) for (code,) in existing_codes if "-" in code and code.split("-")[1].isdigit()),
+    default=0,
+)
     created_case = []
     for idx, item in enumerate(ai_reresult.test_case, start=1):
         tc = TestCase(
             project_id = srs.project_id,
             srs_document_id = srs.id,
-            code=f"TC-{existing_count + idx:03d}",
+            code=f"TC-{max_num + idx:03d}",
             module = item.module,
             title = item.title,
             test_type= item.test_type,
