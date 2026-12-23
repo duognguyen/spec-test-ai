@@ -30,7 +30,7 @@ def generate_test_case(
 
     existing_count = db.query(TestCase.code).filter(TestCase.project_id == srs.project_id).all();
     max_num = max(
-    (int(code.split("-")[1]) for (code,) in existing_codes if "-" in code and code.split("-")[1].isdigit()),
+    (int(code.split("-")[1]) for (code,) in existing_count if "-" in code and code.split("-")[1].isdigit()),
     default=0,
 )
     created_case = []

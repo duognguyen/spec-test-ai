@@ -8,7 +8,7 @@ class TestCase(Base):
     id = Column(Integer, primary_key=True, index=True)
     project_id = Column(Integer, ForeignKey("projects.id"), nullable=False)
     srs_document_id = Column(Integer, ForeignKey("srs_documents.id"), nullable=False)
-
+    srs_section_id = Column(Integer, ForeignKey("srs_sections.id", ondelete="SET NULL"), nullable=True, index=True)
     code = Column(String(50), nullable=False)               
     module = Column(String(150), nullable=False)            
     title = Column(String(300), nullable=False)
