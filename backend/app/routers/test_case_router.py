@@ -14,6 +14,8 @@ from app.schemas.test_case import (
     TestcaseUpdate,
 )
 from app.services.ai_service import generate_testcases_for_section
+from fastapi.responses import StreamingResponse
+from app.services.excel_service import export_test_cases_to_excel
 
 router = APIRouter(tags=["Test Cases"])
 
@@ -240,3 +242,39 @@ def delete_test_case(test_case_id: int, db: Session = Depends(get_db)):
     db.delete(tc)
     db.commit()
     return {"message": f"Đã xóa Test Case {tc.code}"}
+
+@router.get("/api/projects/{project_id}/test-cases/export")
+def export_test_cases(
+    project_id: int,
+    srs_section_id: Optional[int] = None,
+    module: Optional[str] = None,
+    test_type: Optional[str] = None,
+    status: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
+    query = (
+        db.query(TestCase, SRSSection.heading)
+        .outerjoin(SRSSection, TestCase.srs_section_id == SRSSection.id)
+        .filter(TestCase.project_id == project_id)
+    )
+    if srs_section_id:
+        query = query.filter(TestCase.srs_section_id == srs_section_id)
+    if module:
+        query = query.filter(TestCase.module == module)
+    if test_type:
+        query = query.filter(TestCase.test_type == test_type)
+    if status:
+        query = query.filter(TestCase.status == status)
+
+    rows = query.order_by(TestCase.id.asc()).all()
+    if not rows:
+        raise HTTPException(status_code=404, detail="Không có Test Case nào để xuất Excel")
+
+    excel_buffer = export_test_cases_to_excel(rows)
+    filename = f"test_cases_project_{project_id}.xlsx"
+
+    return StreamingResponse(
+        excel_buffer,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
