@@ -1,4 +1,6 @@
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, Depends
+from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 from app.database import init_pgvector, get_db, engine, Base
@@ -6,12 +8,25 @@ from app import models
 from app.routers import project_router, srs_router, test_case_router
 
 
-app = FastAPI(title="AI-Driven QA & Test Management API")
-
-@app.on_event("startup")
-def on_startup():
+@asynccontextmanager
+async def lifespan(app: FastAPI):
     init_pgvector()
     Base.metadata.create_all(bind=engine)
+    yield
+
+
+app = FastAPI(title="AI-Driven QA & Test Management API", lifespan=lifespan)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 @app.get("/health")

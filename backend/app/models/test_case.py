@@ -6,8 +6,8 @@ class TestCase(Base):
     __tablename__="test_case"
 
     id = Column(Integer, primary_key=True, index=True)
-    project_id = Column(Integer, ForeignKey("projects.id"), nullable=False)
-    srs_document_id = Column(Integer, ForeignKey("srs_documents.id"), nullable=False)
+    project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
+    srs_document_id = Column(Integer, ForeignKey("srs_documents.id", ondelete="CASCADE"), nullable=False)
     srs_section_id = Column(Integer, ForeignKey("srs_sections.id", ondelete="SET NULL"), nullable=True, index=True)
     code = Column(String(50), nullable=False)               
     module = Column(String(150), nullable=False)            

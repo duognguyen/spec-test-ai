@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Any, List, Optional
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 class GeneratedTestcaseItem(BaseModel):
     module: str
@@ -18,18 +18,18 @@ class GeneratedTestcaseList(BaseModel):
 class GenerateTestcaseRequest(BaseModel):
     # Danh sách ID các section muốn sinh. Nếu bỏ trống -> tự chọn toàn bộ mục chức năng (is_global_context=False)
     section_ids: Optional[List[int]] = None
-    max_cases_per_section: int = 6
+    max_cases_per_section: int = Field(default=6, ge=1, le=20)
 
 class TestcaseUpdate(BaseModel):
-    module: Optional[str] = None
-    title: Optional[str] = None
-    test_type: Optional[str] = None
+    module: Optional[str] = Field(default=None, min_length=1, max_length=150)
+    title: Optional[str] = Field(default=None, min_length=1, max_length=300)
+    test_type: Optional[str] = Field(default=None, min_length=1, max_length=50)
     preconditions: Optional[str] = None
     test_data: Optional[str] = None
     steps: Optional[List[str]] = None
     expected_result: Optional[str] = None
-    priority: Optional[str] = None
-    status: Optional[str] = None
+    priority: Optional[str] = Field(default=None, min_length=1, max_length=30)
+    status: Optional[str] = Field(default=None, min_length=1, max_length=30)
 
 class TestCaseResponse(BaseModel):
     id: int

@@ -46,9 +46,9 @@ def _split_into_subchunks(text: str, max_chars: int) -> List[str]:
 
 
 def _call_gemini_with_retry(prompt: str, max_retries: int = 2) -> GeneratedTestcaseList:
-    """Gọi Gemini với Structured Output và tự thử lại nếu gặp lỗi 503 tạm thời."""
+    """Gọi Gemini với Structured Output và tự thử lại nếu gặp lỗi tạm thời (503/429)."""
     client = _get_client()
-    model_name = os.getenv("GEMINI_MODEL", "gemini-4-hydrogen")
+    model_name = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
 
     last_error = None
     for attempt in range(max_retries + 1):
@@ -64,10 +64,17 @@ def _call_gemini_with_retry(prompt: str, max_retries: int = 2) -> GeneratedTestc
             )
             if response.parsed:
                 return response.parsed
+            if not response.text:
+                raise ValueError("Gemini không trả về nội dung JSON hợp lệ")
             return GeneratedTestcaseList.model_validate_json(response.text)
         except Exception as e:
             last_error = e
-            if "503" in str(e) and attempt < max_retries:
+            err_str = str(e)
+            if (
+                "503" in err_str
+                or "429" in err_str
+                or "RESOURCE_EXHAUSTED" in err_str
+            ) and attempt < max_retries:
                 time.sleep(2 * (attempt + 1))
                 continue
             raise last_error

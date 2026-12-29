@@ -1,14 +1,17 @@
 from datetime import datetime
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from typing import List, Optional
-class SRSDocumentResponse(BaseModel):
+
+class SRSDocumentListItem(BaseModel):
     id: int
     project_id: int
     filename: str
-    raw_text: str
     upload_at: datetime
 
-    model_config= ConfigDict(from_attributes=True)
+    model_config = ConfigDict(from_attributes=True)
+
+class SRSDocumentResponse(SRSDocumentListItem):
+    raw_text: str
 
 class SRSSectionResponse(BaseModel):
     id: int
@@ -37,5 +40,5 @@ class SRSSectionListResponse(BaseModel):
     sections: List[SRSSectionResponse]
 
 class SRSSectionUpdate(BaseModel):
-    is_global_context: Optional[bool]= None
-    heading: Optional[str] = None
+    is_global_context: Optional[bool] = None
+    heading: Optional[str] = Field(default=None, min_length=1, max_length=500)

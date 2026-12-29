@@ -283,8 +283,16 @@ def _finalize_sections(raw_sections: List[dict], source_type: str) -> List[Parse
 
         # Mục cha rỗng (VD: Heading 1 chỉ chứa tiêu đề chương) -> gắn tên chương vào mục con kế tiếp
         if not content:
-            pending_parent_heading = sec["heading"]
-            pending_parent_level = sec["level"]
+            pending_parent_heading = (
+                f"{pending_parent_heading} > {sec['heading']}"
+                if pending_parent_heading
+                else sec["heading"]
+            )
+            pending_parent_level = (
+                min(pending_parent_level, sec["level"])
+                if pending_parent_level is not None
+                else sec["level"]
+            )
             continue
 
         heading = sec["heading"]
@@ -297,7 +305,7 @@ def _finalize_sections(raw_sections: List[dict], source_type: str) -> List[Parse
 
         cleaned.append({
             "heading": heading[:500],
-            "level": sec["level"],
+            "level": level,
             "content": content,
             "is_global": sec["is_global"],
         })
@@ -381,9 +389,11 @@ def _fallback_chunk_text(raw_text: str, chunk_size: int = FALLBACK_CHUNK_SIZE) -
 
 # ---------- 5. HÀM CHÍNH GỌI TỪ ROUTER ----------
 
-def parse_srs_file(filename: str, content: bytes) -> Tuple[str, List[ParsedSection]]:
+def parse_srs_file(filename: Optional[str], content: bytes) -> Tuple[str, List[ParsedSection]]:
     """Đọc file SRS, trả về (raw_text, danh_sach_sections)."""
-    ext = filename.lower().split(".")[-1]
+    if not filename or "." not in filename:
+        raise HTTPException(status_code=400, detail="Tên file không hợp lệ hoặc thiếu phần mở rộng")
+    ext = filename.lower().rsplit(".", 1)[-1]
 
     if ext == "docx":
         raw_text, docx_sections = _parse_docx_with_headings(content)

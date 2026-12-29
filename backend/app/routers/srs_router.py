@@ -9,6 +9,7 @@ from app.models.srs_document import SRSDocument
 from app.models.srs_section import SRSSection
 from app.models.test_case import TestCase
 from app.schemas.srs_document import (
+    SRSDocumentListItem,
     SRSDocumentResponse,
     SRSSectionResponse,
     SRSSectionListResponse,
@@ -31,12 +32,16 @@ async def upload_srs(
     if not project:
         raise HTTPException(status_code=404, detail="Không tìm thấy dự án")
 
+    if not file.filename or not file.filename.strip():
+        raise HTTPException(status_code=400, detail="Tên file không hợp lệ")
+
+    safe_filename = file.filename.strip()[:255]
     content = await file.read()
-    raw_text, parsed_sections = parse_srs_file(file.filename, content)
+    raw_text, parsed_sections = parse_srs_file(safe_filename, content)
 
     srs = SRSDocument(
         project_id=project_id,
-        filename=file.filename,
+        filename=safe_filename,
         raw_text=raw_text,
     )
     db.add(srs)
@@ -71,8 +76,11 @@ async def upload_srs(
     return srs
 
 
-@router.get("/api/project/{project_id}/srs", response_model=List[SRSDocumentResponse])
+@router.get("/api/project/{project_id}/srs", response_model=List[SRSDocumentListItem])
 def list_srs(project_id: int, db: Session = Depends(get_db)):
+    project = db.query(Project).filter(Project.id == project_id).first()
+    if not project:
+        raise HTTPException(status_code=404, detail="Không tìm thấy dự án")
     return (
         db.query(SRSDocument)
         .filter(SRSDocument.project_id == project_id)
@@ -165,8 +173,20 @@ def update_srs_section(
     if payload.is_global_context is not None:
         sec.is_global_context = payload.is_global_context
     if payload.heading is not None:
-        sec.heading = payload.heading[:500]
+        cleaned_heading = payload.heading.strip()
+        if not cleaned_heading:
+            raise HTTPException(status_code=400, detail="Tiêu đề Section không được để trống")
+        sec.heading = cleaned_heading[:500]
 
     db.commit()
     db.refresh(sec)
-    return sec
+
+    tc_count = (
+        db.query(func.count(TestCase.id))
+        .filter(TestCase.srs_section_id == sec.id)
+        .scalar()
+        or 0
+    )
+    resp = SRSSectionResponse.model_validate(sec)
+    resp.test_case_count = tc_count
+    return resp

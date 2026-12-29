@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.database import SessionLocal, get_db
 from app.models.generation_job import GenerationJob
+from app.models.project import Project
 from app.models.srs_document import SRSDocument
 from app.models.srs_section import SRSSection
 from app.models.test_case import TestCase
@@ -32,6 +33,18 @@ def _run_generation_job(job_id: int, max_cases_per_section: int):
         db.commit()
 
         srs = db.query(SRSDocument).filter(SRSDocument.id == job.srs_document_id).first()
+        target_sections = (
+            db.query(SRSSection)
+            .filter(SRSSection.id.in_(job.section_ids))
+            .order_by(SRSSection.order_index.asc())
+            .all()
+        )
+        if not srs or not target_sections:
+            job.status = "failed"
+            job.error = "Không tìm thấy tài liệu SRS hoặc section mục tiêu"
+            db.commit()
+            return
+
         # Lấy toàn bộ mục Ngữ cảnh chung của tài liệu SRS này
         global_sections = (
             db.query(SRSSection)
@@ -39,13 +52,6 @@ def _run_generation_job(job_id: int, max_cases_per_section: int):
                 SRSSection.srs_document_id == job.srs_document_id,
                 SRSSection.is_global_context.is_(True),
             )
-            .order_by(SRSSection.order_index.asc())
-            .all()
-        )
-
-        target_sections = (
-            db.query(SRSSection)
-            .filter(SRSSection.id.in_(job.section_ids))
             .order_by(SRSSection.order_index.asc())
             .all()
         )
@@ -69,25 +75,33 @@ def _run_generation_job(job_id: int, max_cases_per_section: int):
                     max_cases=max_cases_per_section,
                 )
 
-                existing_count = (
-                    db.query(TestCase)
+                existing_codes = (
+                    db.query(TestCase.code)
                     .filter(TestCase.project_id == srs.project_id)
-                    .count()
+                    .all()
+                )
+                max_num = max(
+                    (
+                        int(c[0].split("-")[-1])
+                        for c in existing_codes
+                        if c[0] and c[0].startswith("TC-") and c[0].split("-")[-1].isdigit()
+                    ),
+                    default=0,
                 )
                 for offset, item in enumerate(ai_items, start=1):
                     tc = TestCase(
                         project_id=srs.project_id,
                         srs_document_id=srs.id,
                         srs_section_id=sec.id,   # Gắn chặt Section ID để tính Coverage!
-                        code=f"TC-{existing_count + offset:03d}",
-                        module=item.module,
-                        title=item.title,
-                        test_type=item.test_type,
+                        code=f"TC-{max_num + offset:03d}",
+                        module=item.module.strip()[:150],
+                        title=item.title.strip()[:300],
+                        test_type=item.test_type.strip()[:50],
                         preconditions=item.preconditions,
                         test_data=item.test_data,
                         steps=item.steps,
                         expected_result=item.expected_result,
-                        priority=item.priority,
+                        priority=item.priority.strip()[:30],
                         status="Draft",
                     )
                     db.add(tc)
@@ -206,8 +220,12 @@ def list_test_cases(
     status: Optional[str] = None,
     db: Session = Depends(get_db),
 ):
+    project = db.query(Project).filter(Project.id == project_id).first()
+    if not project:
+        raise HTTPException(status_code=404, detail="Không tìm thấy dự án")
+
     query = db.query(TestCase).filter(TestCase.project_id == project_id)
-    if srs_section_id:
+    if srs_section_id is not None:
         query = query.filter(TestCase.srs_section_id == srs_section_id)
     if module:
         query = query.filter(TestCase.module == module)
@@ -252,12 +270,16 @@ def export_test_cases(
     status: Optional[str] = None,
     db: Session = Depends(get_db),
 ):
+    project = db.query(Project).filter(Project.id == project_id).first()
+    if not project:
+        raise HTTPException(status_code=404, detail="Không tìm thấy dự án")
+
     query = (
         db.query(TestCase, SRSSection.heading)
         .outerjoin(SRSSection, TestCase.srs_section_id == SRSSection.id)
         .filter(TestCase.project_id == project_id)
     )
-    if srs_section_id:
+    if srs_section_id is not None:
         query = query.filter(TestCase.srs_section_id == srs_section_id)
     if module:
         query = query.filter(TestCase.module == module)
