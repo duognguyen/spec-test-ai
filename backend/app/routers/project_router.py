@@ -1,11 +1,9 @@
-from typing import List
-
-from fastapi import APIRouter, Depends
-from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models.project import Project
 from app.schemas.project import ProjectCreate, ProjectResponse
+from fastapi import APIRouter, Depends
+from sqlalchemy.orm import Session
 
 router = APIRouter(prefix="/api/projects", tags=["Projects"])
 
@@ -19,6 +17,6 @@ def create_project(payload: ProjectCreate, db: Session = Depends(get_db)):
     return project
 
 
-@router.get("", response_model=List[ProjectResponse])
+@router.get("", response_model=list[ProjectResponse])
 def list_project(db: Session = Depends(get_db)):
     return db.query(Project).order_by(Project.id.desc()).all()

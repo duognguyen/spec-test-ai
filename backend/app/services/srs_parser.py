@@ -3,7 +3,6 @@ import io
 import re
 from collections import Counter
 from dataclasses import dataclass
-from typing import List, Optional, Tuple
 
 from docx import Document
 from docx.table import Table
@@ -20,9 +19,9 @@ class ParsedSection:
     order_index: int
     heading: str
     content: str
-    level: int                     # 0 = Mở đầu / fallback, 1..3 = heading
-    parent_index: Optional[int]    # order_index của mục cha (map sang parent_id khi lưu DB)
-    source_type: str               # 'docx_heading' | 'regex' | 'fallback_chunk'
+    level: int  # 0 = Mở đầu / fallback, 1..3 = heading
+    parent_index: int | None  # order_index của mục cha (map sang parent_id khi lưu DB)
+    source_type: str  # 'docx_heading' | 'regex' | 'fallback_chunk'
     is_global_context: bool = False
 
     @property
@@ -31,11 +30,12 @@ class ParsedSection:
 
     @property
     def content_hash(self) -> str:
-        raw = f"{self.heading}\n{self.content}".encode("utf-8")
+        raw = f"{self.heading}\n{self.content}".encode()
         return hashlib.sha256(raw).hexdigest()
 
 
 # ---------- 1. TIỆN ÍCH CHUYỂN BẢNG DOCX & LỌC HEADER/FOOTER PDF ----------
+
 
 def _table_to_markdown(table: Table) -> str:
     """Chuyển bảng Word (validation, mã lỗi, phân quyền) sang Markdown table."""
@@ -71,7 +71,7 @@ def _normalize_header_footer(line: str) -> str:
 def _extract_pdf_text(content: bytes) -> str:
     """Đọc PDF theo từng trang và tự lọc header/footer xuất hiện ở > 50% số trang."""
     reader = PdfReader(io.BytesIO(content))
-    pages_lines: List[List[str]] = []
+    pages_lines: list[list[str]] = []
     for page in reader.pages:
         text = page.extract_text() or ""
         lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
@@ -85,15 +85,15 @@ def _extract_pdf_text(content: bytes) -> str:
             edges = set(_normalize_header_footer(ln) for ln in (lines[:2] + lines[-2:]))
             edge_counter.update(edges)
         repeating_edges = {
-            pattern for pattern, count in edge_counter.items()
+            pattern
+            for pattern, count in edge_counter.items()
             if count > num_pages * 0.5
         }
 
     cleaned_pages = []
     for lines in pages_lines:
         kept = [
-            ln for ln in lines
-            if _normalize_header_footer(ln) not in repeating_edges
+            ln for ln in lines if _normalize_header_footer(ln) not in repeating_edges
         ]
         cleaned_pages.append("\n".join(kept))
 
@@ -102,14 +102,15 @@ def _extract_pdf_text(content: bytes) -> str:
 
 # ---------- 2. TÁCH SECTION TỪ DOCX (LẤY CẢ PARAGRAPH & TABLE ĐÚNG THỨ TỰ) ----------
 
-def _parse_docx_with_headings(content: bytes) -> Tuple[str, Optional[List[dict]]]:
+
+def _parse_docx_with_headings(content: bytes) -> tuple[str, list[dict] | None]:
     """
     Trả về (raw_text, raw_sections_or_None).
     Nếu DOCX có dùng Word Heading style -> tách trực tiếp (source_type='docx_heading').
     Nếu DOCX không dùng Heading style -> trả None để chuyển sang tách bằng regex.
     """
     doc = Document(io.BytesIO(content))
-    blocks: List[Tuple[str, int, str]] = []  # (type: 'heading'|'text', level, text)
+    blocks: list[tuple[str, int, str]] = []  # (type: 'heading'|'text', level, text)
     has_real_heading = False
 
     for child in doc.element.body.iterchildren():
@@ -138,7 +139,7 @@ def _parse_docx_with_headings(content: bytes) -> Tuple[str, Optional[List[dict]]
     if not has_real_heading:
         return raw_text, None
 
-    sections: List[dict] = []
+    sections: list[dict] = []
     current = {"heading": "Mở đầu", "level": 0, "parts": [], "is_global": True}
 
     for kind, level, text in blocks:
@@ -157,6 +158,7 @@ def _parse_docx_with_headings(content: bytes) -> Tuple[str, Optional[List[dict]]
 
 # ---------- 3. TÁCH SECTION BẰNG REGEX + HEURISTIC (PDF / MD / TXT / DOCX KHÔNG STYLE) ----------
 
+
 def _is_toc_line(line: str) -> bool:
     """Nhận diện dòng Mục lục (kết thúc bằng dấu chấm dẫn tới số trang hoặc khoảng trắng + số trang)."""
     if re.search(r"\.{3,}\s*\d+\s*$", line):
@@ -166,7 +168,7 @@ def _is_toc_line(line: str) -> bool:
     return False
 
 
-def _detect_heading_level(line: str, has_multilevel: bool) -> Optional[int]:
+def _detect_heading_level(line: str, has_multilevel: bool) -> int | None:
     """Heuristic phân biệt Heading thật với dòng liệt kê bước ('1. Nhập email')."""
     s = line.strip()
     if not s or len(s) > 120:
@@ -196,18 +198,20 @@ def _detect_heading_level(line: str, has_multilevel: bool) -> Optional[int]:
     if single:
         title_part = single.group(2).strip()
         letters = [ch for ch in title_part if ch.isalpha()]
-        upper_ratio = (sum(1 for ch in letters if ch.isupper()) / len(letters)) if letters else 0
+        upper_ratio = (
+            (sum(1 for ch in letters if ch.isupper()) / len(letters)) if letters else 0
+        )
         if upper_ratio >= 0.7 or (not has_multilevel and len(s) <= 80):
             return 1
 
     return None
 
 
-def _parse_text_by_regex(raw_text: str) -> List[dict]:
+def _parse_text_by_regex(raw_text: str) -> list[dict]:
     lines = raw_text.splitlines()
 
     # Loại bỏ các dòng thuộc phần Mục lục (TOC)
-    filtered_lines: List[str] = []
+    filtered_lines: list[str] = []
     in_toc_block = False
     for ln in lines:
         stripped = ln.strip()
@@ -227,11 +231,12 @@ def _parse_text_by_regex(raw_text: str) -> List[dict]:
         filtered_lines.append(ln)
 
     has_multilevel = any(
-        re.match(r"^\d+(?:\.\d+)+\.?\s+\S+", ln.strip()) and not _is_toc_line(ln.strip())
+        re.match(r"^\d+(?:\.\d+)+\.?\s+\S+", ln.strip())
+        and not _is_toc_line(ln.strip())
         for ln in filtered_lines
     )
 
-    sections: List[dict] = []
+    sections: list[dict] = []
     current = {"heading": "Mở đầu", "level": 0, "parts": [], "is_global": True}
     found_any_heading = False
 
@@ -242,7 +247,12 @@ def _parse_text_by_regex(raw_text: str) -> List[dict]:
             if current["parts"] or current["level"] > 0:
                 sections.append(current)
             clean_heading = re.sub(r"^#{1,3}\s+", "", ln.strip())
-            current = {"heading": clean_heading, "level": level, "parts": [], "is_global": False}
+            current = {
+                "heading": clean_heading,
+                "level": level,
+                "parts": [],
+                "is_global": False,
+            }
         else:
             if ln.strip():
                 current["parts"].append(ln)
@@ -269,11 +279,14 @@ def _parse_text_by_regex(raw_text: str) -> List[dict]:
 
 # ---------- 4. GỘP MỤC RỖNG / NHỎ (< 800 KÝ TỰ) & FALLBACK CHUNK ----------
 
-def _finalize_sections(raw_sections: List[dict], source_type: str) -> List[ParsedSection]:
+
+def _finalize_sections(
+    raw_sections: list[dict], source_type: str
+) -> list[ParsedSection]:
     """Loại bỏ/gộp mục rỗng & mục nhỏ (< 800 ký tự), đồng thời gán level + parent_index."""
     cleaned = []
-    pending_parent_heading: Optional[str] = None
-    pending_parent_level: Optional[int] = None
+    pending_parent_heading: str | None = None
+    pending_parent_level: int | None = None
     for sec in raw_sections:
         content = "\n\n".join(sec["parts"]).strip()
 
@@ -303,19 +316,21 @@ def _finalize_sections(raw_sections: List[dict], source_type: str) -> List[Parse
             pending_parent_heading = None
             pending_parent_level = None
 
-        cleaned.append({
-            "heading": heading[:500],
-            "level": level,
-            "content": content,
-            "is_global": sec["is_global"],
-        })
+        cleaned.append(
+            {
+                "heading": heading[:500],
+                "level": level,
+                "content": content,
+                "is_global": sec["is_global"],
+            }
+        )
 
     # Gộp các mục quá nhỏ (< MIN_SECTION_CHARS) vào mục trước đó (trừ mục Mở đầu)
-    merged: List[dict] = []
+    merged: list[dict] = []
     for item in cleaned:
         if (
             merged
-            and   item["level"] > 1
+            and item["level"] > 1
             and not item["is_global"]
             and not merged[-1]["is_global"]
             and len(item["content"]) < MIN_SECTION_CHARS
@@ -326,8 +341,8 @@ def _finalize_sections(raw_sections: List[dict], source_type: str) -> List[Parse
             merged.append(item)
 
     # Tính parent_index theo phân cấp level (stack)
-    result: List[ParsedSection] = []
-    stack: List[Tuple[int, int]] = []  # (level, order_index)
+    result: list[ParsedSection] = []
+    stack: list[tuple[int, int]] = []  # (level, order_index)
 
     for idx, item in enumerate(merged, start=1):
         lvl = item["level"]
@@ -354,11 +369,13 @@ def _finalize_sections(raw_sections: List[dict], source_type: str) -> List[Parse
     return result
 
 
-def _fallback_chunk_text(raw_text: str, chunk_size: int = FALLBACK_CHUNK_SIZE) -> List[ParsedSection]:
+def _fallback_chunk_text(
+    raw_text: str, chunk_size: int = FALLBACK_CHUNK_SIZE
+) -> list[ParsedSection]:
     """Dự phòng (Hướng 1): chia theo đoạn văn ~12.000 ký tự khi tài liệu không tách được heading."""
     paragraphs = [p.strip() for p in re.split(r"\n\s*\n", raw_text) if p.strip()]
-    chunks: List[str] = []
-    current_parts: List[str] = []
+    chunks: list[str] = []
+    current_parts: list[str] = []
     current_len = 0
 
     for p in paragraphs:
@@ -389,16 +406,23 @@ def _fallback_chunk_text(raw_text: str, chunk_size: int = FALLBACK_CHUNK_SIZE) -
 
 # ---------- 5. HÀM CHÍNH GỌI TỪ ROUTER ----------
 
-def parse_srs_file(filename: Optional[str], content: bytes) -> Tuple[str, List[ParsedSection]]:
+
+def parse_srs_file(
+    filename: str | None, content: bytes
+) -> tuple[str, list[ParsedSection]]:
     """Đọc file SRS, trả về (raw_text, danh_sach_sections)."""
     if not filename or "." not in filename:
-        raise HTTPException(status_code=400, detail="Tên file không hợp lệ hoặc thiếu phần mở rộng")
+        raise HTTPException(
+            status_code=400, detail="Tên file không hợp lệ hoặc thiếu phần mở rộng"
+        )
     ext = filename.lower().rsplit(".", 1)[-1]
 
     if ext == "docx":
         raw_text, docx_sections = _parse_docx_with_headings(content)
         if not raw_text:
-            raise HTTPException(status_code=400, detail="File DOCX không có nội dung văn bản")
+            raise HTTPException(
+                status_code=400, detail="File DOCX không có nội dung văn bản"
+            )
         if docx_sections:
             sections = _finalize_sections(docx_sections, source_type="docx_heading")
             if sections:
@@ -416,7 +440,9 @@ def parse_srs_file(filename: Optional[str], content: bytes) -> Tuple[str, List[P
     elif ext in ("txt", "md"):
         raw_text = content.decode("utf-8", errors="ignore").strip()
     else:
-        raise HTTPException(status_code=400, detail="Chỉ hỗ trợ file .pdf, .docx, .txt hoặc .md")
+        raise HTTPException(
+            status_code=400, detail="Chỉ hỗ trợ file .pdf, .docx, .txt hoặc .md"
+        )
 
     if not raw_text:
         raise HTTPException(status_code=400, detail="File không có nội dung văn bản")

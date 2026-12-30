@@ -1,7 +1,3 @@
-from typing import List
-from fastapi import APIRouter, Depends, UploadFile, File, HTTPException
-from sqlalchemy import func
-from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models.project import Project
@@ -11,11 +7,14 @@ from app.models.test_case import TestCase
 from app.schemas.srs_document import (
     SRSDocumentListItem,
     SRSDocumentResponse,
-    SRSSectionResponse,
     SRSSectionListResponse,
+    SRSSectionResponse,
     SRSSectionUpdate,
 )
 from app.services.srs_parser import parse_srs_file
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from sqlalchemy import func
+from sqlalchemy.orm import Session
 
 GLOBAL_CONTEXT_MAX_CHARS = 8000
 
@@ -45,13 +44,15 @@ async def upload_srs(
         raw_text=raw_text,
     )
     db.add(srs)
-    db.flush()  
+    db.flush()
 
     order_to_id = {}
     total_global_chars = 0
     for sec in parsed_sections:
         # Chỉ tự động đánh dấu Mở đầu là global_context nếu không vượt ngân sách
-        is_global = sec.is_global_context and (total_global_chars + sec.char_count <= GLOBAL_CONTEXT_MAX_CHARS)
+        is_global = sec.is_global_context and (
+            total_global_chars + sec.char_count <= GLOBAL_CONTEXT_MAX_CHARS
+        )
         if is_global:
             total_global_chars += sec.char_count
 
@@ -76,7 +77,7 @@ async def upload_srs(
     return srs
 
 
-@router.get("/api/project/{project_id}/srs", response_model=List[SRSDocumentListItem])
+@router.get("/api/project/{project_id}/srs", response_model=list[SRSDocumentListItem])
 def list_srs(project_id: int, db: Session = Depends(get_db)):
     project = db.query(Project).filter(Project.id == project_id).first()
     if not project:
@@ -128,7 +129,11 @@ def list_srs_sections(srs_id: int, db: Session = Depends(get_db)):
         item.test_case_count = tc_count
         section_responses.append(item)
 
-    coverage_pct = round((covered_count / functional_total) * 100, 1) if functional_total > 0 else 0.0
+    coverage_pct = (
+        round((covered_count / functional_total) * 100, 1)
+        if functional_total > 0
+        else 0.0
+    )
 
     return SRSSectionListResponse(
         srs_document_id=srs_id,
@@ -175,7 +180,9 @@ def update_srs_section(
     if payload.heading is not None:
         cleaned_heading = payload.heading.strip()
         if not cleaned_heading:
-            raise HTTPException(status_code=400, detail="Tiêu đề Section không được để trống")
+            raise HTTPException(
+                status_code=400, detail="Tiêu đề Section không được để trống"
+            )
         sec.heading = cleaned_heading[:500]
 
     db.commit()

@@ -1,11 +1,11 @@
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, Depends
+
+from app.database import Base, engine, get_db, init_pgvector
+from app.routers import project_router, srs_router, test_case_router
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from sqlalchemy.orm import Session
-from app.database import init_pgvector, get_db, engine, Base
-from app import models
-from app.routers import project_router, srs_router, test_case_router
 
 
 @asynccontextmanager
@@ -39,6 +39,7 @@ def health_check(db: Session = Depends(get_db)):
         "database": "connected",
         "pgvector_enabled": result is not None,
     }
+
 
 app.include_router(project_router.router)
 app.include_router(srs_router.router)

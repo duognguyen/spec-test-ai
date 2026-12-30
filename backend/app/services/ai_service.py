@@ -1,12 +1,11 @@
 import os
 import re
 import time
-from typing import List
+
+from app.schemas.test_case import GeneratedTestcaseItem, GeneratedTestcaseList
 from fastapi import HTTPException
 from google import genai
 from google.genai import types
-
-from app.schemas.test_case import GeneratedTestcaseItem, GeneratedTestcaseList
 
 PROMPT_TOTAL_BUDGET = 12000
 MIN_SECTION_BUDGET = 3000
@@ -19,14 +18,14 @@ def _get_client() -> genai.Client:
     return genai.Client(api_key=api_key)
 
 
-def _split_into_subchunks(text: str, max_chars: int) -> List[str]:
+def _split_into_subchunks(text: str, max_chars: int) -> list[str]:
     """Chia 1 section quá dài thành nhiều sub-chunk theo đoạn văn, giữ overlap 1 đoạn cuối."""
     if len(text) <= max_chars:
         return [text]
 
     paragraphs = [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
-    chunks: List[str] = []
-    current: List[str] = []
+    chunks: list[str] = []
+    current: list[str] = []
     current_len = 0
 
     for p in paragraphs:
@@ -71,9 +70,7 @@ def _call_gemini_with_retry(prompt: str, max_retries: int = 2) -> GeneratedTestc
             last_error = e
             err_str = str(e)
             if (
-                "503" in err_str
-                or "429" in err_str
-                or "RESOURCE_EXHAUSTED" in err_str
+                "503" in err_str or "429" in err_str or "RESOURCE_EXHAUSTED" in err_str
             ) and attempt < max_retries:
                 time.sleep(2 * (attempt + 1))
                 continue
@@ -85,14 +82,14 @@ def generate_testcases_for_section(
     section_content: str,
     global_context: str = "",
     max_cases: int = 6,
-) -> List[GeneratedTestcaseItem]:
+) -> list[GeneratedTestcaseItem]:
     """Sinh Test Case cho 1 section cụ thể, có kèm Global Context và tự sub-chunk nếu dài."""
     # Ngân sách động cho nội dung section
     section_budget = max(MIN_SECTION_BUDGET, PROMPT_TOTAL_BUDGET - len(global_context))
     subchunks = _split_into_subchunks(section_content, max_chars=section_budget)
 
-    all_items: List[GeneratedTestcaseItem] = []
-    existing_titles: List[str] = []
+    all_items: list[GeneratedTestcaseItem] = []
+    existing_titles: list[str] = []
 
     for idx, chunk in enumerate(subchunks, start=1):
         ref_block = (

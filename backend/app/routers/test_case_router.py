@@ -1,6 +1,3 @@
-from typing import List, Optional
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
-from sqlalchemy.orm import Session
 
 from app.database import SessionLocal, get_db
 from app.models.generation_job import GenerationJob
@@ -15,8 +12,10 @@ from app.schemas.test_case import (
     TestcaseUpdate,
 )
 from app.services.ai_service import generate_testcases_for_section
-from fastapi.responses import StreamingResponse
 from app.services.excel_service import export_test_cases_to_excel
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi.responses import StreamingResponse
+from sqlalchemy.orm import Session
 
 router = APIRouter(tags=["Test Cases"])
 
@@ -32,7 +31,9 @@ def _run_generation_job(job_id: int, max_cases_per_section: int):
         job.status = "running"
         db.commit()
 
-        srs = db.query(SRSDocument).filter(SRSDocument.id == job.srs_document_id).first()
+        srs = (
+            db.query(SRSDocument).filter(SRSDocument.id == job.srs_document_id).first()
+        )
         target_sections = (
             db.query(SRSSection)
             .filter(SRSSection.id.in_(job.section_ids))
@@ -84,7 +85,9 @@ def _run_generation_job(job_id: int, max_cases_per_section: int):
                     (
                         int(c[0].split("-")[-1])
                         for c in existing_codes
-                        if c[0] and c[0].startswith("TC-") and c[0].split("-")[-1].isdigit()
+                        if c[0]
+                        and c[0].startswith("TC-")
+                        and c[0].split("-")[-1].isdigit()
                     ),
                     default=0,
                 )
@@ -92,7 +95,7 @@ def _run_generation_job(job_id: int, max_cases_per_section: int):
                     tc = TestCase(
                         project_id=srs.project_id,
                         srs_document_id=srs.id,
-                        srs_section_id=sec.id,   # Gắn chặt Section ID để tính Coverage!
+                        srs_section_id=sec.id,  # Gắn chặt Section ID để tính Coverage!
                         code=f"TC-{max_num + offset:03d}",
                         module=item.module.strip()[:150],
                         title=item.title.strip()[:300],
@@ -107,22 +110,26 @@ def _run_generation_job(job_id: int, max_cases_per_section: int):
                     db.add(tc)
                 db.commit()
 
-                per_section_results.append({
-                    "section_id": sec.id,
-                    "heading": sec.heading,
-                    "status": "success",
-                    "tc_count": len(ai_items),
-                    "error": None,
-                })
+                per_section_results.append(
+                    {
+                        "section_id": sec.id,
+                        "heading": sec.heading,
+                        "status": "success",
+                        "tc_count": len(ai_items),
+                        "error": None,
+                    }
+                )
             except Exception as sec_err:
                 db.rollback()
-                per_section_results.append({
-                    "section_id": sec.id,
-                    "heading": sec.heading,
-                    "status": "failed",
-                    "tc_count": 0,
-                    "error": str(sec_err),
-                })
+                per_section_results.append(
+                    {
+                        "section_id": sec.id,
+                        "heading": sec.heading,
+                        "status": "failed",
+                        "tc_count": 0,
+                        "error": str(sec_err),
+                    }
+                )
 
             job.progress = int((idx / total) * 100)
             job.result = list(per_section_results)
@@ -144,7 +151,9 @@ def _run_generation_job(job_id: int, max_cases_per_section: int):
         db.close()
 
 
-@router.post("/api/srs/{srs_id}/generate-test-cases", response_model=GenerationJobResponse)
+@router.post(
+    "/api/srs/{srs_id}/generate-test-cases", response_model=GenerationJobResponse
+)
 def start_generate_test_cases(
     srs_id: int,
     background_tasks: BackgroundTasks,
@@ -186,7 +195,9 @@ def start_generate_test_cases(
         target_ids = [row[0] for row in rows]
 
     if not target_ids:
-        raise HTTPException(status_code=400, detail="Không có mục chức năng nào để sinh Test Case")
+        raise HTTPException(
+            status_code=400, detail="Không có mục chức năng nào để sinh Test Case"
+        )
 
     job = GenerationJob(
         srs_document_id=srs_id,
@@ -199,7 +210,9 @@ def start_generate_test_cases(
     db.refresh(job)
 
     # Đẩy việc nặng vào chạy nền, trả về ngay job_id cho Client
-    background_tasks.add_task(_run_generation_job, job.id, payload.max_cases_per_section)
+    background_tasks.add_task(
+        _run_generation_job, job.id, payload.max_cases_per_section
+    )
     return job
 
 
@@ -211,13 +224,15 @@ def get_generation_job(job_id: int, db: Session = Depends(get_db)):
     return job
 
 
-@router.get("/api/projects/{project_id}/test-cases", response_model=List[TestCaseResponse])
+@router.get(
+    "/api/projects/{project_id}/test-cases", response_model=list[TestCaseResponse]
+)
 def list_test_cases(
     project_id: int,
-    srs_section_id: Optional[int] = None,
-    module: Optional[str] = None,
-    test_type: Optional[str] = None,
-    status: Optional[str] = None,
+    srs_section_id: int | None = None,
+    module: str | None = None,
+    test_type: str | None = None,
+    status: str | None = None,
     db: Session = Depends(get_db),
 ):
     project = db.query(Project).filter(Project.id == project_id).first()
@@ -261,13 +276,14 @@ def delete_test_case(test_case_id: int, db: Session = Depends(get_db)):
     db.commit()
     return {"message": f"Đã xóa Test Case {tc.code}"}
 
+
 @router.get("/api/projects/{project_id}/test-cases/export")
 def export_test_cases(
     project_id: int,
-    srs_section_id: Optional[int] = None,
-    module: Optional[str] = None,
-    test_type: Optional[str] = None,
-    status: Optional[str] = None,
+    srs_section_id: int | None = None,
+    module: str | None = None,
+    test_type: str | None = None,
+    status: str | None = None,
     db: Session = Depends(get_db),
 ):
     project = db.query(Project).filter(Project.id == project_id).first()
@@ -290,7 +306,9 @@ def export_test_cases(
 
     rows = query.order_by(TestCase.id.asc()).all()
     if not rows:
-        raise HTTPException(status_code=404, detail="Không có Test Case nào để xuất Excel")
+        raise HTTPException(
+            status_code=404, detail="Không có Test Case nào để xuất Excel"
+        )
 
     excel_buffer = export_test_cases_to_excel(rows)
     filename = f"test_cases_project_{project_id}.xlsx"
